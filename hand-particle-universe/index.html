@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Hand Particle Universe</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+#canvas-container{width:100%;height:100%;position:fixed;top:0;left:0}
+canvas{display:block}
+
+.ui-panel{position:fixed;z-index:100;backdrop-filter:blur(20px) saturate(1.8);-webkit-backdrop-filter:blur(20px) saturate(1.8);background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);border-radius:16px;padding:16px;transition:all .3s cubic-bezier(.4,0,.2,1)}
+.ui-panel:hover{background:rgba(255,255,255,0.09);border-color:rgba(255,255,255,0.18)}
+
+#top-panel{top:16px;left:50%;transform:translateX(-50%);display:flex;gap:20px;align-items:center;padding:12px 24px}
+#top-panel label{font-size:12px;color:rgba(255,255,255,0.6);text-transform:uppercase;letter-spacing:1.5px}
+#color-picker{width:32px;height:32px;border:none;border-radius:50%;cursor:pointer;background:none;padding:0;-webkit-appearance:none}
+#color-picker::-webkit-color-swatch-wrapper{padding:0}
+#color-picker::-webkit-color-swatch{border:2px solid rgba(255,255,255,0.3);border-radius:50%}
+.slider-container{display:flex;align-items:center;gap:10px}
+#particle-slider{-webkit-appearance:none;width:140px;height:4px;border-radius:2px;background:rgba(255,255,255,0.15);outline:none}
+#particle-slider::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;cursor:pointer;box-shadow:0 0 10px rgba(255,255,255,0.4)}
+#slider-val{font-size:12px;color:rgba(255,255,255,0.5);min-width:50px}
+
+#model-menu{right:16px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px;padding:12px}
+.menu-btn{background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px 18px;color:rgba(255,255,255,0.6);font-size:13px;cursor:pointer;transition:all .25s;letter-spacing:.5px;text-align:center;white-space:nowrap}
+.menu-btn:hover{background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.2)}
+.menu-btn.active{background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.3);box-shadow:0 0 20px rgba(255,255,255,0.08)}
+
+#cam-container{position:fixed;bottom:16px;left:16px;z-index:100;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,0.12);cursor:grab;resize:both;min-width:160px;min-height:120px;max-width:480px;max-height:360px;box-shadow:0 8px 32px rgba(0,0,0,0.5)}
+#cam-container:active{cursor:grabbing}
+#cam-container video{width:100%;height:100%;object-fit:cover;display:block;transform:scaleX(-1);border-radius:16px}
+#cam-container .cam-label{position:absolute;top:8px;left:12px;font-size:10px;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:1.5px;pointer-events:none}
+
+#fullscreen-btn{position:fixed;bottom:16px;right:16px;z-index:100;width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);transition:all .25s}
+#fullscreen-btn:hover{background:rgba(255,255,255,0.12)}
+#fullscreen-btn svg{width:20px;height:20px;fill:none;stroke:rgba(255,255,255,0.6);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+#loading-screen{position:fixed;inset:0;z-index:1000;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity .8s}
+#loading-screen.hidden{opacity:0;pointer-events:none}
+.loading-ring{width:48px;height:48px;border:2px solid rgba(255,255,255,0.1);border-top-color:rgba(255,255,255,0.7);border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-text{margin-top:20px;font-size:13px;color:rgba(255,255,255,0.4);letter-spacing:2px;text-transform:uppercase}
+</style>
+</head>
+<body>
+
+<div id="loading-screen">
+  <div class="loading-ring"></div>
+  <div class="loading-text">Initializing</div>
+</div>
+
+<div id="canvas-container"></div>
+
+<div id="top-panel" class="ui-panel">
+  <label>Color</label>
+  <input type="color" id="color-picker" value="#88ccff">
+  <div class="slider-container">
+    <label>Particles</label>
+    <input type="range" id="particle-slider" min="1000" max="50000" value="15000" step="500">
+    <span id="slider-val">15000</span>
+  </div>
+</div>
+
+<div id="model-menu" class="ui-panel">
+  <button class="menu-btn active" data-model="0">Nebula</button>
+  <button class="menu-btn" data-model="1">Saturn</button>
+  <button class="menu-btn" data-model="2">Flower</button>
+  <button class="menu-btn" data-model="3">Firework</button>
+  <button class="menu-btn" data-model="4">Galaxy</button>
+  <button class="menu-btn" data-model="5">DNA</button>
+</div>
+
+<div id="cam-container">
+  <span class="cam-label">Camera</span>
+  <video id="cam-video" autoplay playsinline muted></video>
+</div>
+
+<div id="fullscreen-btn">
+  <svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3"/></svg>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://esm.sh/three@0.162.0",
+    "three/addons/": "https://esm.sh/three@0.162.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+// ═══════════════════════════════════════════════════════
+// CONSTANTS
+// ═══════════════════════════════════════════════════════
+const PI2 = Math.PI * 2;
+const DEG = Math.PI / 180;
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, mn, mx) => Math.max(mn, Math.min(mx, v));
+const rand = (a, b) => Math.random() * (b - a) + a;
+const randInt = (a, b) => Math.floor(rand(a, b + 1));
+const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+const easeInOutQuad = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+// ═══════════════════════════════════════════════════════
+// GLOBAL STATE
+// ═══════════════════════════════════════════════════════
+let currentModel = 0;
+let particleCount = 15000;
+let baseHue = 0.55;
+let time = 0;
+let currentGesture = -1;
+let isLoveMode = false;
+let handOpenness = 0.5;
+let handPos = { x: 0, y: 0, z: 0 };
+let handRot = { x: 0, y: 0 };
+let prevHandPos = { x: 0, y: 0, z: 0 };
+let smoothedLandmarks = null;
+let isTransitioning = false;
+let transitionProgress = 0;
+let transitionDuration = 1.2;
+let targetPositions = null;
+let textParticles = [];
+let fireworks = [];
+let balloons = [];
+let flowers = [];
+
+// ═══════════════════════════════════════════════════════
+// THREE.JS SETUP
+// ═══════════════════════════════════════════════════════
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 10000);
+camera.position.set(0, 0, 120);
+camera.lookAt(0, 0, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.8, 0.4, 0.2);
+composer.addPass(bloomPass);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enabled = false;
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+scene.add(ambientLight);
+const pointLight = new THREE.PointLight(0xffffff, 1.0, 500);
+pointLight.position.set(0, 50, 50);
+scene.add(pointLight);
+
+// ═══════════════════════════════════════════════════════
+// PARTICLE DOT TEXTURE
+// ═══════════════════════════════════════════════════════
+function createDotTexture() {
+  const s = 128, c = document.createElement('canvas');
+  c.width = c.height = s;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.2, 'rgba(255,255,255,0.9)');
+  g.addColorStop(0.5, 'rgba(255,255,255,0.3)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
+const dotTexture = createDotTexture();
+
+// ═══════════════════════════════════════════════════════
+// DEEP SPACE BACKGROUND (10000+ particles)
+// ═══════════════════════════════════════════════════════
+const BG_COUNT = 12000;
+const bgGeo = new THREE.BufferGeometry();
+const bgPos = new Float32Array(BG_COUNT * 3);
+const bgCol = new Float32Array(BG_COUNT * 3);
+const bgVel = new Float32Array(BG_COUNT * 3);
+const bgSiz = new Float32Array(BG_COUNT);
+
+for (let i = 0; i < BG_COUNT; i++) {
+  const i3 = i * 3;
+  bgPos[i3] = rand(-3000, 3000);
+  bgPos[i3 + 1] = rand(-3000, 3000);
+  bgPos[i3 + 2] = rand(-3000, 3000);
+  bgVel[i3] = rand(-0.03, 0.03);
+  bgVel[i3 + 1] = rand(-0.03, 0.03);
+  bgVel[i3 + 2] = rand(-0.03, 0.03);
+  const h = rand(0, 1), s = rand(0.2, 0.8), l = rand(0.4, 0.9);
+  const c = new THREE.Color().setHSL(h, s, l);
+  bgCol[i3] = c.r; bgCol[i3 + 1] = c.g; bgCol[i3 + 2] = c.b;
+  bgSiz[i] = rand(0.5, 3.0);
+}
+bgGeo.setAttribute('position', new THREE.BufferAttribute(bgPos, 3));
+bgGeo.setAttribute('color', new THREE.BufferAttribute(bgCol, 3));
+bgGeo.setAttribute('size', new THREE.BufferAttribute(bgSiz, 1));
+
+const bgMat = new THREE.PointsMaterial({
+  size: 1.5, vertexColors: true, transparent: true, opacity: 0.6,
+  map: dotTexture, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+});
+const bgPoints = new THREE.Points(bgGeo, bgMat);
+scene.add(bgPoints);
+
+// ═══════════════════════════════════════════════════════
+// PARTICLE MODEL GENERATORS
+// ═══════════════════════════════════════════════════════
+function genNebula(n) {
+  const p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const i3 = i * 3;
+    const r = Math.pow(rand(0, 1), 0.5) * 35;
+    const theta = rand(0, PI2);
+    const phi = rand(-Math.PI / 2, Math.PI / 2);
+    const arm = randInt(0, 3);
+    const armAngle = (arm / 4) * PI2 + theta * 0.3;
+    const noise = rand(-5, 5);
+    p[i3] = Math.cos(armAngle) * r + noise;
+    p[i3 + 1] = Math.sin(phi) * r * 0.4 + rand(-3, 3);
+    p[i3 + 2] = Math.sin(armAngle) * r + noise;
+  }
+  return p;
+}
+
+function genSaturn(n) {
+  const p = new Float32Array(n * 3);
+  const bodyN = Math.floor(n * 0.5), ringN = n - bodyN;
+  for (let i = 0; i < bodyN; i++) {
+    const i3 = i * 3;
+    const r = 15 * Math.pow(rand(0, 1), 0.33);
+    const theta = rand(0, PI2);
+    const phi = Math.acos(rand(-1, 1));
+    p[i3] = r * Math.sin(phi) * Math.cos(theta);
+    p[i3 + 1] = r * Math.cos(phi) * 0.6;
+    p[i3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+  }
+  for (let i = bodyN; i < n; i++) {
+    const i3 = i * 3;
+    const r = rand(22, 40);
+    const theta = rand(0, PI2);
+    p[i3] = Math.cos(theta) * r;
+    p[i3 + 1] = rand(-1.5, 1.5);
+    p[i3 + 2] = Math.sin(theta) * r;
+  }
+  return p;
+}
+
+function genFlower(n) {
+  const p = new Float32Array(n * 3);
+  const petals = 6, ppn = Math.floor(n / petals);
+  for (let petal = 0; petal < petals; petal++) {
+    const baseAngle = (petal / petals) * PI2;
+    for (let j = 0; j < ppn; j++) {
+      const idx = petal * ppn + j, i3 = idx * 3;
+      const t = rand(0, 1);
+      const spread = Math.sin(t * Math.PI) * 18;
+      const angle = baseAngle + rand(-0.15, 0.15);
+      p[i3] = Math.cos(angle) * (5 + t * 25) + rand(-2, 2);
+      p[i3 + 1] = Math.sin(angle) * (5 + t * 25) + rand(-2, 2);
+      p[i3 + 2] = rand(-spread, spread);
+    }
+  }
+  const rem = n - petals * ppn;
+  for (let i = 0; i < rem; i++) {
+    const i3 = (petals * ppn + i) * 3;
+    const r = rand(0, 5);
+    const theta = rand(0, PI2);
+    p[i3] = Math.cos(theta) * r;
+    p[i3 + 1] = Math.sin(theta) * r;
+    p[i3 + 2] = rand(-2, 2);
+  }
+  return p;
+}
+
+function genFirework(n) {
+  const p = new Float32Array(n * 3);
+  const bursts = 12, pn = Math.floor(n / bursts);
+  for (let b = 0; b < bursts; b++) {
+    const cx = rand(-30, 30), cy = rand(-20, 20), cz = rand(-20, 20);
+    for (let j = 0; j < pn; j++) {
+      const idx = b * pn + j, i3 = idx * 3;
+      const r = Math.pow(rand(0, 1), 0.5) * rand(5, 15);
+      const theta = rand(0, PI2);
+      const phi = Math.acos(rand(-1, 1));
+      p[i3] = cx + r * Math.sin(phi) * Math.cos(theta);
+      p[i3 + 1] = cy + r * Math.cos(phi);
+      p[i3 + 2] = cz + r * Math.sin(phi) * Math.sin(theta);
+    }
+  }
+  const rem = n - bursts * pn;
+  for (let i = 0; i < rem; i++) {
+    const i3 = (bursts * pn + i) * 3;
+    p[i3] = rand(-40, 40); p[i3 + 1] = rand(-30, 30); p[i3 + 2] = rand(-30, 30);
+  }
+  return p;
+}
+
+function genGalaxy(n) {
+  const p = new Float32Array(n * 3);
+  const arms = 4, an = Math.floor(n / arms);
+  for (let arm = 0; arm < arms; arm++) {
+    const offset = (arm / arms) * PI2;
+    for (let j = 0; j < an; j++) {
+      const idx = arm * an + j, i3 = idx * 3;
+      const t = rand(0, 1);
+      const r = t * 40;
+      const angle = offset + t * 3 + rand(-0.3, 0.3);
+      const spread = rand(-3, 3) * (1 + t * 0.5);
+      p[i3] = Math.cos(angle) * r;
+      p[i3 + 1] = spread * 0.3;
+      p[i3 + 2] = Math.sin(angle) * r;
+    }
+  }
+  const coreN = Math.floor(n * 0.15);
+  for (let i = 0; i < coreN; i++) {
+    const i3 = (arms * an + i) * 3;
+    const r = Math.pow(rand(0, 1), 2) * 10;
+    const theta = rand(0, PI2);
+    p[i3] = Math.cos(theta) * r;
+    p[i3 + 1] = rand(-2, 2);
+    p[i3 + 2] = Math.sin(theta) * r;
+  }
+  const rem = n - arms * an - coreN;
+  for (let i = 0; i < rem; i++) {
+    const i3 = (arms * an + coreN + i) * 3;
+    p[i3] = rand(-50, 50); p[i3 + 1] = rand(-5, 5); p[i3 + 2] = rand(-50, 50);
+  }
+  return p;
+}
+
+function genDNA(n) {
+  const p = new Float32Array(n * 3);
+  const pairs = 30, pn = Math.floor(n / (pairs * 2));
+  for (let i = 0; i < pairs; i++) {
+    const t = i / pairs;
+    const y = (t - 0.5) * 60;
+    const angle = t * PI2 * 3;
+    for (let j = 0; j < pn; j++) {
+      const idx1 = i * pn + j, i3 = idx1 * 3;
+      p[i3] = Math.cos(angle) * 12 + rand(-0.5, 0.5);
+      p[i3 + 1] = y + rand(-0.3, 0.3);
+      p[i3 + 2] = Math.sin(angle) * 12 + rand(-0.5, 0.5);
+    }
+    for (let j = 0; j < pn; j++) {
+      const idx2 = pairs * pn + i * pn + j, i3 = idx2 * 3;
+      p[i3] = Math.cos(angle + Math.PI) * 12 + rand(-0.5, 0.5);
+      p[i3 + 1] = y + rand(-0.3, 0.3);
+      p[i3 + 2] = Math.sin(angle + Math.PI) * 12 + rand(-0.5, 0.5);
+    }
+  }
+  const rem = n - pairs * pn * 2;
+  for (let i = 0; i < rem; i++) {
+    const i3 = (pairs * pn * 2 + i) * 3;
+    const y = rand(-30, 30);
+    const angle = rand(0, PI2);
+    p[i3] = Math.cos(angle) * rand(0, 12);
+    p[i3 + 1] = y;
+    p[i3 + 2] = Math.sin(angle) * rand(0, 12);
+  }
+  return p;
+}
+
+const modelGenerators = [genNebula, genSaturn, genFlower, genFirework, genGalaxy, genDNA];
+
+// ═══════════════════════════════════════════════════════
+// MAIN PARTICLE SYSTEM
+// ═══════════════════════════════════════════════════════
+const MAX_PARTICLES = 50000;
+const mainPositions = new Float32Array(MAX_PARTICLES * 3);
+const mainColors = new Float32Array(MAX_PARTICLES * 3);
+const mainSizes = new Float32Array(MAX_PARTICLES);
+const mainTargets = new Float32Array(MAX_PARTICLES * 3);
+const mainVelocities = new Float32Array(MAX_PARTICLES * 3);
+const mainPhase = new Float32Array(MAX_PARTICLES);
+
+const mainGeo = new THREE.BufferGeometry();
+mainGeo.setAttribute('position', new THREE.BufferAttribute(mainPositions, 3));
+mainGeo.setAttribute('color', new THREE.BufferAttribute(mainColors, 3));
+mainGeo.setAttribute('size', new THREE.BufferAttribute(mainSizes, 1));
+
+const mainMat = new THREE.ShaderMaterial({
+  uniforms: { uTime: { value: 0 }, uPointSize: { value: 3.0 } },
+  vertexShader: `
+    attribute float size;
+    attribute vec3 color;
+    varying vec3 vColor;
+    varying float vAlpha;
+    void main(){
+      vColor = color;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_PointSize = size * (200.0 / -mv.z);
+      gl_Position = projectionMatrix * mv;
+      vAlpha = clamp(1.0 - (-mv.z / 500.0), 0.1, 1.0);
+    }
+  `,
+  fragmentShader: `
+    varying vec3 vColor;
+    varying float vAlpha;
+    void main(){
+      vec2 uv = gl_PointCoord;
+      float d = length(uv - 0.5) * 2.0;
+      float a = 1.0 - smoothstep(0.0, 1.0, d);
+      a *= a;
+      gl_FragColor = vec4(vColor * 2.0, a * vAlpha);
+    }
+  `,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+});
+
+const mainPoints = new THREE.Points(mainGeo, mainMat);
+scene.add(mainPoints);
+
+function initMainParticles(n) {
+  const initPos = genNebula(n);
+  for (let i = 0; i < n; i++) {
+    const i3 = i * 3;
+    mainPositions[i3] = initPos[i3];
+    mainPositions[i3 + 1] = initPos[i3 + 1];
+    mainPositions[i3 + 2] = initPos[i3 + 2];
+    mainTargets[i3] = initPos[i3];
+    mainTargets[i3 + 1] = initPos[i3 + 1];
+    mainTargets[i3 + 2] = initPos[i3 + 2];
+    mainVelocities[i3] = 0;
+    mainVelocities[i3 + 1] = 0;
+    mainVelocities[i3 + 2] = 0;
+    mainPhase[i] = rand(0, PI2);
+    mainSizes[i] = rand(1.5, 4.0);
+    const c = new THREE.Color().setHSL(rand(0.45, 0.75), 1.0, 0.6);
+    mainColors[i3] = c.r; mainColors[i3 + 1] = c.g; mainColors[i3 + 2] = c.b;
+  }
+  mainGeo.attributes.position.needsUpdate = true;
+  mainGeo.attributes.color.needsUpdate = true;
+  mainGeo.attributes.size.needsUpdate = true;
+  mainGeo.setDrawRange(0, n);
+}
+
+function switchModel(idx) {
+  if (isTransitioning || idx === currentModel) return;
+  isTransitioning = true;
+  transitionProgress = 0;
+  currentModel = idx;
+  const newPositions = modelGenerators[idx](particleCount);
+  targetPositions = newPositions;
+  document.querySelectorAll('.menu-btn').forEach((b, i) => b.classList.toggle('active', i === idx));
+}
+
+function rebuildParticles(n) {
+  particleCount = n;
+  const pos = modelGenerators[currentModel](n);
+  for (let i = 0; i < n; i++) {
+    const i3 = i * 3;
+    mainPositions[i3] = pos[i3];
+    mainPositions[i3 + 1] = pos[i3 + 1];
+    mainPositions[i3 + 2] = pos[i3 + 2];
+    mainTargets[i3] = pos[i3];
+    mainTargets[i3 + 1] = pos[i3 + 1];
+    mainTargets[i3 + 2] = pos[i3 + 2];
+    mainSizes[i] = rand(1.5, 4.0);
+    mainPhase[i] = rand(0, PI2);
+    const c = new THREE.Color().setHSL(baseHue + rand(-0.1, 0.1), 1.0, 0.6);
+    mainColors[i3] = c.r; mainColors[i3 + 1] = c.g; mainColors[i3 + 2] = c.b;
+  }
+  mainGeo.attributes.position.needsUpdate = true;
+  mainGeo.attributes.color.needsUpdate = true;
+  mainGeo.attributes.size.needsUpdate = true;
+  mainGeo.setDrawRange(0, n);
+}
+
+// ═══════════════════════════════════════════════════════
+// TEXT PARTICLE SYSTEM
+// ═══════════════════════════════════════════════════════
+const TEXT_PARTICLE_MAX = 8000;
+const textPositions = new Float32Array(TEXT_PARTICLE_MAX * 3);
+const textColors = new Float32Array(TEXT_PARTICLE_MAX * 3);
+const textSizes = new Float32Array(TEXT_PARTICLE_MAX);
+const textTargets = new Float32Array(TEXT_PARTICLE_MAX * 3);
+const textVelocities = new Float32Array(TEXT_PARTICLE_MAX * 3);
+
+const textGeo = new THREE.BufferGeometry();
+textGeo.setAttribute('position', new THREE.BufferAttribute(textPositions, 3));
+textGeo.setAttribute('color', new THREE.BufferAttribute(textColors, 3));
+textGeo.setAttribute('size', new THREE.BufferAttribute(textSizes, 1));
+
+const textMat = new THREE.ShaderMaterial({
+  uniforms: { uTime: { value: 0 } },
+  vertexShader: `
+    attribute float size;
+    attribute vec3 color;
+    varying vec3 vColor;
+    varying float vAlpha;
+    void main(){
+      vColor = color;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_PointSize = size * (200.0 / -mv.z);
+      gl_Position = projectionMatrix * mv;
+      vAlpha = clamp(1.0 - (-mv.z / 400.0), 0.2, 1.0);
+    }
+  `,
+  fragmentShader: `
+    varying vec3 vColor;
+    varying float vAlpha;
+    void main(){
+      float d = length(gl_PointCoord - 0.5) * 2.0;
+      float a = 1.0 - smoothstep(0.0, 1.0, d);
+      a *= a;
+      gl_FragColor = vec4(vColor * 2.5, a * vAlpha);
+    }
+  `,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+});
+
+const textPoints = new THREE.Points(textGeo, textMat);
+scene.add(textPoints);
+
+let activeTextCount = 0;
+
+function sampleTextToPoints(text, fontSize, w, h) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#fff';
+  ctx.font = `bold ${fontSize}px Arial, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, w / 2, h / 2);
+  const imgData = ctx.getImageData(0, 0, w, h).data;
+  const pts = [];
+  const step = Math.max(2, Math.floor(60 / Math.sqrt(text.length)));
+  for (let y = 0; y < h; y += step) {
+    for (let x = 0; x < w; x += step) {
+      if (imgData[(y * w + x) * 4] > 100) {
+        pts.push([(x / w - 0.5) * 60, -(y / h - 0.5) * 30, rand(-2, 2)]);
+      }
+    }
+  }
+  return pts;
+}
+
+function setTextParticles(text, particleN) {
+  const pts = sampleTextToPoints(text, 160, 512, 256);
+  if (pts.length === 0) return;
+  activeTextCount = Math.min(particleN, pts.length, TEXT_PARTICLE_MAX);
+  for (let i = 0; i < activeTextCount; i++) {
+    const src = pts[i % pts.length];
+    const i3 = i * 3;
+    if (textPositions[i3] === 0 && textPositions[i3 + 1] === 0) {
+      textPositions[i3] = rand(-5, 5);
+      textPositions[i3 + 1] = rand(-5, 5);
+      textPositions[i3 + 2] = rand(-5, 5);
+    }
+    textTargets[i3] = src[0];
+    textTargets[i3 + 1] = src[1];
+    textTargets[i3 + 2] = src[2];
+    textVelocities[i3] = 0;
+    textVelocities[i3 + 1] = 0;
+    textVelocities[i3 + 2] = 0;
+    textSizes[i] = rand(2, 4);
+    const c = new THREE.Color().setHSL(rand(0, 1), 1, 0.65);
+    textColors[i3] = c.r; textColors[i3 + 1] = c.g; textColors[i3 + 2] = c.b;
+  }
+  textGeo.attributes.position.needsUpdate = true;
+  textGeo.attributes.color.needsUpdate = true;
+  textGeo.attributes.size.needsUpdate = true;
+  textGeo.setDrawRange(0, activeTextCount);
+}
+
+function clearTextParticles() {
+  activeTextCount = 0;
+  textGeo.setDrawRange(0, 0);
+  textPositions.fill(0);
+  textVelocities.fill(0);
+}
+
+// ═══════════════════════════════════════════════════════
+// FIREWORK SYSTEM
+// ═══════════════════════════════════════════════════════
+class FireworkSystem {
+  constructor() {
+    this.particles = [];
+    this.group = new THREE.Group();
+    scene.add(this.group);
+  }
+
+  launch(x, y, z) {
+    const count = randInt(80, 200);
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const velocities = [];
+    const hue = rand(0, 1);
+
+    for (let i = 0; i < count; i++) {
+      const i3 = i * 3;
+      positions[i3] = x;
+      positions[i3 + 1] = y;
+      positions[i3 + 2] = z;
+      const r = Math.pow(rand(0, 1), 0.5) * rand(0.5, 2.0);
+      const theta = rand(0, PI2);
+      const phi = Math.acos(rand(-1, 1));
+      velocities.push(
+        r * Math.sin(phi) * Math.cos(theta),
+        r * Math.cos(phi),
+        r * Math.sin(phi) * Math.sin(theta)
+      );
+      const c = new THREE.Color().setHSL((hue + rand(-0.1, 0.1)) % 1, 1, 0.6);
+      colors[i3] = c.r; colors[i3 + 1] = c.g; colors[i3 + 2] = c.b;
+      sizes[i] = rand(2, 5);
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {},
+      vertexShader: `
+        attribute float size;
+        attribute vec3 color;
+        varying vec3 vColor;
+        void main(){
+          vColor = color;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = size * (200.0 / -mv.z);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        void main(){
+          float d = length(gl_PointCoord - 0.5) * 2.0;
+          float a = 1.0 - smoothstep(0.0, 1.0, d);
+          a *= a;
+          gl_FragColor = vec4(vColor * 2.5, a);
+        }
+      `,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+    });
+
+    const points = new THREE.Points(geo, mat);
+    this.group.add(points);
+    this.particles.push({ points, velocities, count, age: 0, maxAge: rand(2, 4) });
+  }
+
+  update(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.age += dt;
+      if (p.age > p.maxAge) {
+        this.group.remove(p.points);
+        p.points.geometry.dispose();
+        p.points.material.dispose();
+        this.particles.splice(i, 1);
+        continue;
+      }
+      const pos = p.points.geometry.attributes.position.array;
+      const t = p.age / p.maxAge;
+      const fade = 1 - easeOutCubic(t);
+      for (let j = 0; j < p.count; j++) {
+        const j3 = j * 3;
+        pos[j3] += p.velocities[j3] * dt * 15 * fade;
+        pos[j3 + 1] += p.velocities[j3 + 1] * dt * 15 * fade - dt * 3;
+        pos[j3 + 2] += p.velocities[j3 + 2] * dt * 15 * fade;
+      }
+      p.points.geometry.attributes.position.needsUpdate = true;
+      p.points.material.opacity = fade;
+    }
+  }
+
+  clear() {
+    for (const p of this.particles) {
+      this.group.remove(p.points);
+      p.points.geometry.dispose();
+      p.points.material.dispose();
+    }
+    this.particles = [];
+  }
+}
+const fireworkSystem = new FireworkSystem();
+
+// ═══════════════════════════════════════════════════════
+// BALLOON SYSTEM
+// ═══════════════════════════════════════════════════════
+class BalloonSystem {
+  constructor() {
+    this.balloons = [];
+    this.group = new THREE.Group();
+    scene.add(this.group);
+  }
+
+  spawn(count) {
+    for (let i = 0; i < count; i++) {
+      const geo = new THREE.SphereGeometry(rand(1.5, 3.5), 16, 16);
+      const hue = rand(0, 1);
+      const mat = new THREE.MeshPhongMaterial({
+        color: new THREE.Color().setHSL(hue, 0.9, 0.55),
+        transparent: true, opacity: 0.85, shininess: 100, emissive: new THREE.Color().setHSL(hue, 0.8, 0.15)
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(rand(-50, 50), rand(-60, -30), rand(-40, 20));
+      this.group.add(mesh);
+      this.balloons.push({
+        mesh, vx: rand(-0.3, 0.3), vy: rand(0.8, 2.0), vz: rand(-0.5, -0.1),
+        wobble: rand(0, PI2), wobbleSpeed: rand(1, 3), wobbleAmp: rand(0.5, 2)
+      });
+    }
+  }
+
+  update(dt) {
+    for (let i = this.balloons.length - 1; i >= 0; i--) {
+      const b = this.balloons[i];
+      b.wobble += b.wobbleSpeed * dt;
+      b.mesh.position.x += (b.vx + Math.sin(b.wobble) * b.wobbleAmp) * dt;
+      b.mesh.position.y += b.vy * dt;
+      b.mesh.position.z += b.vz * dt;
+      b.mesh.rotation.z = Math.sin(b.wobble) * 0.15;
+      b.mesh.material.opacity = clamp(1 - (b.mesh.position.y + 60) / 200, 0, 0.85);
+      if (b.mesh.position.y > 150) {
+        this.group.remove(b.mesh);
+        b.mesh.geometry.dispose();
+        b.mesh.material.dispose();
+        this.balloons.splice(i, 1);
+      }
+    }
+  }
+
+  clear() {
+    for (const b of this.balloons) {
+      this.group.remove(b.mesh);
+      b.mesh.geometry.dispose();
+      b.mesh.material.dispose();
+    }
+    this.balloons = [];
+  }
+}
+const balloonSystem = new BalloonSystem();
+
+// ═══════════════════════════════════════════════════════
+// FLOWER SYSTEM
+// ═══════════════════════════════════════════════════════
+class FlowerSystem {
+  constructor() {
+    this.flowers = [];
+    this.group = new THREE.Group();
+    scene.add(this.group);
+  }
+
+  spawn(count) {
+    for (let i = 0; i < count; i++) {
+      const flowerGroup = new THREE.Group();
+      const petalCount = 5;
+      for (let p = 0; p < petalCount; p++) {
+        const angle = (p / petalCount) * PI2;
+        const petalGeo = new THREE.SphereGeometry(rand(0.8, 1.5), 8, 8);
+        petalGeo.scale(1.5, 0.3, 1);
+        const hue = rand(0.9, 1.1) % 1;
+        const petalMat = new THREE.MeshPhongMaterial({
+          color: new THREE.Color().setHSL(hue, 0.85, 0.5),
+          transparent: true, opacity: 0.9, emissive: new THREE.Color().setHSL(hue, 0.7, 0.1)
+        });
+        const petal = new THREE.Mesh(petalGeo, petalMat);
+        petal.position.set(Math.cos(angle) * 1.2, Math.sin(angle) * 1.2, 0);
+        petal.rotation.z = angle;
+        flowerGroup.add(petal);
+      }
+      const centerGeo = new THREE.SphereGeometry(0.6, 8, 8);
+      const centerMat = new THREE.MeshPhongMaterial({ color: 0xffdd44, emissive: 0x886600 });
+      flowerGroup.add(new THREE.Mesh(centerGeo, centerMat));
+      flowerGroup.position.set(rand(-40, 40), rand(-40, 40), rand(-30, 10));
+      flowerGroup.scale.setScalar(rand(0.6, 1.4));
+      this.group.add(flowerGroup);
+      this.flowers.push({
+        mesh: flowerGroup, rotSpeed: rand(-0.5, 0.5), floatSpeed: rand(0.3, 0.8),
+        floatAmp: rand(1, 3), phase: rand(0, PI2), vy: rand(0.2, 0.6)
+      });
+    }
+  }
+
+  update(dt) {
+    for (let i = this.flowers.length - 1; i >= 0; i--) {
+      const f = this.flowers[i];
+      f.phase += dt;
+      f.mesh.rotation.y += f.rotSpeed * dt;
+      f.mesh.rotation.x = Math.sin(f.phase * f.floatSpeed) * 0.2;
+      f.mesh.position.y += f.vy * dt;
+      f.mesh.position.x += Math.sin(f.phase * 0.7) * 0.02;
+      if (f.mesh.position.y > 120) {
+        this.group.remove(f.mesh);
+        f.mesh.traverse(child => {
+          if (child.geometry) child.geometry.dispose();
+          if (child.material) child.material.dispose();
+        });
+        this.flowers.splice(i, 1);
+      }
+    }
+  }
+
+  clear() {
+    for (const f of this.flowers) {
+      this.group.remove(f.mesh);
+      f.mesh.traverse(child => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+      });
+    }
+    this.flowers = [];
+  }
+}
+const flowerSystem = new FlowerSystem();
+
+// ═══════════════════════════════════════════════════════
+// LOVE MODE
+// ═══════════════════════════════════════════════════════
+function triggerLoveMode() {
+  if (isLoveMode) return;
+  isLoveMode = true;
+  setTextParticles('I ♥ U', 5000);
+  for (let i = 0; i < 60; i++) {
+    setTimeout(() => {
+      fireworkSystem.launch(rand(-60, 60), rand(-30, 50), rand(-30, 30));
+    }, i * 80);
+  }
+  balloonSystem.spawn(120);
+  flowerSystem.spawn(120);
+}
+
+function clearLoveMode() {
+  isLoveMode = false;
+  clearTextParticles();
+  fireworkSystem.clear();
+  balloonSystem.clear();
+  flowerSystem.clear();
+}
+
+// ═══════════════════════════════════════════════════════
+// MEDIAPIPE HANDS
+// ═══════════════════════════════════════════════════════
+let handLandmarker = null;
+let webcamRunning = false;
+const video = document.getElementById('cam-video');
+
+async function initMediaPipe() {
+  const { HandLandmarker, FilesetResolver } = await import(
+    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs'
+  );
+  const filesetResolver = await FilesetResolver.forVisionTasks(
+    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm'
+  );
+  handLandmarker = await HandLandmarker.createFromOptions(filesetResolver, {
+    baseOptions: {
+      modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+      delegate: 'GPU'
+    },
+    runningMode: 'VIDEO',
+    numHands: 2,
+    minHandDetectionConfidence: 0.5,
+    minHandPresenceConfidence: 0.5,
+    minTrackingConfidence: 0.5
+  });
+}
+
+async function startCamera() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } });
+    video.srcObject = stream;
+    await video.play();
+    webcamRunning = true;
+    detectHands();
+  } catch (e) {
+    console.warn('Camera access denied:', e);
+  }
+}
+
+function detectHands() {
+  if (!webcamRunning || !handLandmarker) return;
+  const now = performance.now();
+  try {
+    const results = handLandmarker.detectForVideo(video, now);
+    processHandResults(results);
+  } catch (e) { /* skip frame */ }
+  requestAnimationFrame(detectHands);
+}
+
+function smoothLandmarks(lms) {
+  if (!smoothedLandmarks) {
+    smoothedLandmarks = lms.map(l => ({ x: l.x, y: l.y, z: l.z }));
+    return smoothedLandmarks;
+  }
+  const alpha = 0.35;
+  for (let i = 0; i < lms.length; i++) {
+    smoothedLandmarks[i].x = lerp(smoothedLandmarks[i].x, lms[i].x, alpha);
+    smoothedLandmarks[i].y = lerp(smoothedLandmarks[i].y, lms[i].y, alpha);
+    smoothedLandmarks[i].z = lerp(smoothedLandmarks[i].z, lms[i].z, alpha);
+  }
+  return smoothedLandmarks;
+}
+
+function processHandResults(results) {
+  if (!results.landmarks || results.landmarks.length === 0) return;
+  const lms = smoothLandmarks(results.landmarks[0]);
+  const wrist = lms[0];
+  const indexTip = lms[8], indexPip = lms[6];
+  const middleTip = lms[12], middlePip = lms[10];
+  const ringTip = lms[16], ringPip = lms[14];
+  const pinkyTip = lms[20], pinkyPip = lms[18];
+  const thumbTip = lms[4], thumbIp = lms[3];
+
+  const indexUp = indexTip.y < indexPip.y;
+  const middleUp = middleTip.y < middlePip.y;
+  const ringUp = ringTip.y < ringPip.y;
+  const pinkyUp = pinkyTip.y < pinkyPip.y;
+
+  let fingers = 0;
+  if (indexUp) fingers++;
+  if (middleUp) fingers++;
+  if (ringUp) fingers++;
+  if (pinkyUp) fingers++;
+
+  const palmSize = Math.sqrt(
+    Math.pow(thumbTip.x - pinkyTip.x, 2) + Math.pow(thumbTip.y - pinkyTip.y, 2)
+  );
+  handOpenness = clamp(palmSize / 0.3, 0, 1);
+
+  const palmX = (wrist.x + indexTip.x + pinkyTip.x) / 3;
+  const palmY = (wrist.y + indexTip.y + pinkyTip.y) / 3;
+  const palmZ = wrist.z;
+
+  prevHandPos.x = handPos.x;
+  prevHandPos.y = handPos.y;
+  prevHandPos.z = handPos.z;
+  handPos.x = lerp(handPos.x, (palmX - 0.5) * -100, 0.3);
+  handPos.y = lerp(handPos.y, -(palmY - 0.5) * 80, 0.3);
+  handPos.z = lerp(handPos.z, -palmZ * 50, 0.3);
+
+  handRot.y = lerp(handRot.y, (palmX - 0.5) * 3, 0.2);
+  handRot.x = lerp(handRot.x, (palmY - 0.5) * 2, 0.2);
+
+  let gesture = -1;
+  if (fingers === 0) gesture = 0;        // fist
+  else if (fingers === 1 && indexUp) gesture = 1;
+  else if (fingers === 2 && indexUp && middleUp) gesture = 2;
+  else if (fingers === 3 && indexUp && middleUp && ringUp) gesture = 3;
+  else if (fingers === 4 && handOpenness < 0.65) gesture = 4; // LOVE (4 fingers, not fully open)
+  else if (fingers >= 4 && handOpenness >= 0.65) gesture = 5; // 5 fingers open (love mode)
+
+  if (gesture !== currentGesture) {
+    onGestureChange(gesture);
+    currentGesture = gesture;
+  }
+}
+
+function onGestureChange(g) {
+  if (g === 0) {
+    clearLoveMode();
+    clearTextParticles();
+  } else if (g === 1) {
+    clearLoveMode();
+    setTextParticles('1', 3000);
+  } else if (g === 2) {
+    clearLoveMode();
+    setTextParticles('2', 3000);
+  } else if (g === 3) {
+    clearLoveMode();
+    setTextParticles('3', 3000);
+  } else if (g === 4) {
+    clearLoveMode();
+    setTextParticles('LOVE', 4000);
+  } else if (g === 5) {
+    triggerLoveMode();
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// UI SETUP
+// ═══════════════════════════════════════════════════════
+document.querySelectorAll('.menu-btn').forEach(btn => {
+  btn.addEventListener('click', () => switchModel(parseInt(btn.dataset.model)));
+});
+
+document.getElementById('color-picker').addEventListener('input', (e) => {
+  const c = new THREE.Color(e.target.value);
+  const hsl = {};
+  c.getHSL(hsl);
+  baseHue = hsl.h;
+  updateColors();
+});
+
+const slider = document.getElementById('particle-slider');
+const sliderVal = document.getElementById('slider-val');
+slider.addEventListener('input', () => {
+  const n = parseInt(slider.value);
+  sliderVal.textContent = n.toLocaleString();
+  rebuildParticles(n);
+});
+
+document.getElementById('fullscreen-btn').addEventListener('click', () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+  else document.exitFullscreen();
+});
+
+// Draggable camera
+(function () {
+  const el = document.getElementById('cam-container');
+  let dragging = false, sx, sy, ox, oy;
+  el.addEventListener('mousedown', (e) => {
+    if (e.target.tagName === 'VIDEO') return;
+    dragging = true; sx = e.clientX; sy = e.clientY;
+    const r = el.getBoundingClientRect();
+    ox = r.left; oy = r.top;
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    el.style.left = ox + (e.clientX - sx) + 'px';
+    el.style.top = oy + (e.clientY - sy) + 'px';
+    el.style.right = 'auto'; el.style.bottom = 'auto';
+  });
+  window.addEventListener('mouseup', () => dragging = false);
+})();
+
+function updateColors() {
+  for (let i = 0; i < particleCount; i++) {
+    const i3 = i * 3;
+    const h = (baseHue + mainPhase[i] / PI2 * 0.3) % 1;
+    const c = new THREE.Color().setHSL(h, 1.0, 0.6);
+    mainColors[i3] = c.r; mainColors[i3 + 1] = c.g; mainColors[i3 + 2] = c.b;
+  }
+  mainGeo.attributes.color.needsUpdate = true;
+}
+
+// ═══════════════════════════════════════════════════════
+// ANIMATION LOOP
+// ═══════════════════════════════════════════════════════
+const clock = new THREE.Clock();
+const _targetScaleVec = new THREE.Vector3();
+const _defaultScaleVec = new THREE.Vector3(1, 1, 1);
+const _tmpColor = new THREE.Color();
+const _tmpColor2 = new THREE.Color();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  time += dt;
+
+  // Background drift
+  const bgP = bgGeo.attributes.position.array;
+  for (let i = 0; i < BG_COUNT; i++) {
+    const i3 = i * 3;
+    bgP[i3] += bgVel[i3];
+    bgP[i3 + 1] += bgVel[i3 + 1];
+    bgP[i3 + 2] += bgVel[i3 + 2];
+    if (Math.abs(bgP[i3]) > 3000) bgVel[i3] *= -1;
+    if (Math.abs(bgP[i3 + 1]) > 3000) bgVel[i3 + 1] *= -1;
+    if (Math.abs(bgP[i3 + 2]) > 3000) bgVel[i3 + 2] *= -1;
+  }
+  bgGeo.attributes.position.needsUpdate = true;
+
+  // Main particle model rotation + interaction
+  if (currentGesture > 0) {
+    mainPoints.rotation.y = lerp(mainPoints.rotation.y, handRot.y, 0.05);
+    mainPoints.rotation.x = lerp(mainPoints.rotation.x, handRot.x, 0.05);
+    const s = handOpenness > 0.5 ? 1 + handOpenness * 0.8 : 0.5 + handOpenness * 0.6;
+    _targetScaleVec.set(s, s, s);
+    mainPoints.scale.lerp(_targetScaleVec, 0.05);
+  } else {
+    mainPoints.rotation.y += dt * 0.15;
+    mainPoints.rotation.x = lerp(mainPoints.rotation.x, 0, 0.02);
+    mainPoints.scale.lerp(_defaultScaleVec, 0.02);
+  }
+
+  // Transition animation
+  if (isTransitioning && targetPositions) {
+    transitionProgress += dt / transitionDuration;
+    if (transitionProgress >= 1) {
+      transitionProgress = 1;
+      isTransitioning = false;
+    }
+    const t = easeInOutQuad(transitionProgress);
+    for (let i = 0; i < particleCount; i++) {
+      const i3 = i * 3;
+      mainPositions[i3] = lerp(mainPositions[i3], targetPositions[i3], t * 0.1);
+      mainPositions[i3 + 1] = lerp(mainPositions[i3 + 1], targetPositions[i3 + 1], t * 0.1);
+      mainPositions[i3 + 2] = lerp(mainPositions[i3 + 2], targetPositions[i3 + 2], t * 0.1);
+    }
+    mainGeo.attributes.position.needsUpdate = true;
+  }
+
+  // Dynamic color based on rotation angle
+  const hueShift = (mainPoints.rotation.y * 0.15) % 1;
+  for (let i = 0; i < particleCount; i++) {
+    const i3 = i * 3;
+    let h = baseHue + hueShift + mainPhase[i] / PI2 * 0.25 + Math.sin(time * 0.5 + mainPhase[i]) * 0.05;
+    h = ((h % 1) + 1) % 1;
+    _tmpColor.setHSL(h, 1.0, 0.55 + Math.sin(time + mainPhase[i]) * 0.1);
+    mainColors[i3] = _tmpColor.r; mainColors[i3 + 1] = _tmpColor.g; mainColors[i3 + 2] = _tmpColor.b;
+  }
+  mainGeo.attributes.color.needsUpdate = true;
+
+  // Particle breathing
+  for (let i = 0; i < particleCount; i++) {
+    mainSizes[i] = (1.5 + Math.sin(time * 2 + mainPhase[i]) * 0.5) * (handOpenness > 0 ? handOpenness + 0.5 : 1);
+  }
+  mainGeo.attributes.size.needsUpdate = true;
+
+  // Text particle animation
+  if (activeTextCount > 0) {
+    for (let i = 0; i < activeTextCount; i++) {
+      const i3 = i * 3;
+      const spring = 0.06;
+      const damping = 0.85;
+      textVelocities[i3] = (textVelocities[i3] + (textTargets[i3] - textPositions[i3]) * spring) * damping;
+      textVelocities[i3 + 1] = (textVelocities[i3 + 1] + (textTargets[i3 + 1] - textPositions[i3 + 1]) * spring) * damping;
+      textVelocities[i3 + 2] = (textVelocities[i3 + 2] + (textTargets[i3 + 2] - textPositions[i3 + 2]) * spring) * damping;
+      textPositions[i3] += textVelocities[i3];
+      textPositions[i3 + 1] += textVelocities[i3 + 1];
+      textPositions[i3 + 2] += textVelocities[i3 + 2];
+      let h = baseHue + time * 0.1 + i / activeTextCount * 0.3;
+      h = ((h % 1) + 1) % 1;
+      _tmpColor2.setHSL(h, 1, 0.65);
+      textColors[i3] = _tmpColor2.r; textColors[i3 + 1] = _tmpColor2.g; textColors[i3 + 2] = _tmpColor2.b;
+      textSizes[i] = 2.5 + Math.sin(time * 3 + mainPhase[i % particleCount]) * 0.8;
+    }
+    textGeo.attributes.position.needsUpdate = true;
+    textGeo.attributes.color.needsUpdate = true;
+    textGeo.attributes.size.needsUpdate = true;
+  }
+
+  // Effects update
+  fireworkSystem.update(dt);
+  balloonSystem.update(dt);
+  flowerSystem.update(dt);
+
+  // Hand-driven particle spread
+  if (currentGesture > 0 && !isLoveMode) {
+    const spread = handOpenness * 5;
+    for (let i = 0; i < particleCount; i++) {
+      const i3 = i * 3;
+      const dx = mainPositions[i3] - mainTargets[i3];
+      const dy = mainPositions[i3 + 1] - mainTargets[i3 + 1];
+      const dz = mainPositions[i3 + 2] - mainTargets[i3 + 2];
+      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (handOpenness > 0.6 && dist < spread) {
+        const push = (spread - dist) * 0.02;
+        mainPositions[i3] += (dx / (dist + 0.01)) * push;
+        mainPositions[i3 + 1] += (dy / (dist + 0.01)) * push;
+        mainPositions[i3 + 2] += (dz / (dist + 0.01)) * push;
+      } else if (handOpenness < 0.35) {
+        mainPositions[i3] = lerp(mainPositions[i3], mainTargets[i3], 0.03);
+        mainPositions[i3 + 1] = lerp(mainPositions[i3 + 1], mainTargets[i3 + 1], 0.03);
+        mainPositions[i3 + 2] = lerp(mainPositions[i3 + 2], mainTargets[i3 + 2], 0.03);
+      }
+    }
+  }
+
+  // Text points floating
+  textPoints.rotation.y = Math.sin(time * 0.3) * 0.1;
+  textPoints.position.y = Math.sin(time * 0.5) * 2;
+
+  composer.render();
+}
+
+// ═══════════════════════════════════════════════════════
+// RESIZE
+// ═══════════════════════════════════════════════════════
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ═══════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════
+async function init() {
+  initMainParticles(particleCount);
+  await initMediaPipe();
+  await startCamera();
+  document.getElementById('loading-screen').classList.add('hidden');
+  setTimeout(() => {
+    document.getElementById('loading-screen').style.display = 'none';
+  }, 1000);
+  animate();
+}
+
+init();
+</script>
+</body>
+</html>
